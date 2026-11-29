@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
-import { extname, resolve } from 'node:path';
+import { extname, posix, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { parse as parseJs } from '@babel/parser';
 import { loadProject, safeFile, inside, slash } from '../project.js';
@@ -56,10 +56,11 @@ export function polymerPlugin(project, { testing = false } = {}) {
             }
           }
           const ext = extname(path);
-          if (!project.legacy && ext !== '.html') { req.url = `/@fs${slash(full)}${url.search}`; return next(); }
+          const viteUrl = posix.join('/@fs/', slash(full)) + url.search;
+          if (!project.legacy && ext !== '.html') { req.url = viteUrl; return next(); }
           let content = await readFile(full);
           if (project.legacy && /\.m?js$/.test(path)) {
-            try { if (parseJs(content.toString(), { sourceType: 'unambiguous' }).program.sourceType === 'module') { req.url = `/@fs${slash(full)}${url.search}`; return next(); } } catch { /* Classic parse errors are reported by the browser. */ }
+            try { if (parseJs(content.toString(), { sourceType: 'unambiguous' }).program.sourceType === 'module') { req.url = viteUrl; return next(); } } catch { /* Classic parse errors are reported by the browser. */ }
           }
           if (ext === '.html') {
             const document = parse(content.toString());
