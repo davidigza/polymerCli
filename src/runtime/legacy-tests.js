@@ -31,7 +31,19 @@ export async function runHtmlSuite(root, file, { timeout = 20000, executablePath
       try {
         const response = await page.goto(url.href);
         if (!response.ok()) throw new Error(`HTTP ${response.status()}: ${file}`);
-        await page.waitForFunction(() => document.readyState === 'complete' && (window.HTMLImports?.ready || !window.HTMLImports), null, { timeout });
+        await page.waitForFunction(() => {
+          if (document.readyState !== 'complete') return false;
+          const imports = window.HTMLImports;
+          if (!imports || imports.ready) return true;
+          if (typeof imports.whenReady === 'function' && window.__polymerImportsReady === undefined) {
+            window.__polymerImportsReady = false;
+            imports.whenReady(() => { window.__polymerImportsReady = true; });
+          }
+          return window.__polymerImportsReady === true;
+        }, null, { timeout }).catch((error) => {
+          if (errors.length) throw new Error(error.message + '\n' + errors.join('\n'), { cause: error });
+          throw error;
+        });
         const children = await page.evaluate(() => window.__polymerLoadedSuites ?? []);
         if (children.length) {
           const aggregate = { passed: 0, failures: 0, errors: [] };

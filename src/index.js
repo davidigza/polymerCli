@@ -7,3 +7,4 @@ export { initProject } from './commands/init.js';
 export { installProject } from './commands/install.js';
 export { testProject } from './commands/test.js';
 export { semanticAnalysis } from './commands/semantic.js';
+export { migrateComponent } from './commands/migrate.js';

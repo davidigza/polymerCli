@@ -3,11 +3,12 @@ import { extname, posix, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { parse as parseJs } from '@babel/parser';
 import { loadProject, safeFile, inside, slash } from '../project.js';
-import { attr, setAttr, parse, serialize, walk, isScript, parseFragment } from '../html.js';
+import { attr, setAttr, parse, serialize, walk, isScript, parseFragment, text, setText } from '../html.js';
+import { compileClassicScript } from '../runtime/javascript.js';
 const require = createRequire(import.meta.url);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
-export function polymerPlugin(project, { testing = false } = {}) {
+export function polymerPlugin(project, { testing = false, proxyPath, compile } = {}) {
   return {
     name: 'polymer-html-imports',
     configureServer(server) {
@@ -17,6 +18,8 @@ export function polymerPlugin(project, { testing = false } = {}) {
       server.middlewares.use(async (req, res, next) => {
         try {
           const url = new URL(req.url, 'http://polymer.local');
+          if (proxyPath && (url.pathname === proxyPath || url.pathname.startsWith(proxyPath + '/'))) return next();
+          if (!project.legacy && server.environments.client.depsOptimizer?.isOptimizedDepUrl(url.pathname)) return next();
           let path = decodeURIComponent(url.pathname).replace(/^\/+/, '');
           if (testing && path.startsWith('__polymer_test/')) {
             const kind = path.slice(15);
@@ -56,11 +59,17 @@ export function polymerPlugin(project, { testing = false } = {}) {
             }
           }
           const ext = extname(path);
+          if (project.legacy && compile === 'auto' && (ext === '.html' || /\.m?js$/.test(path))) res.setHeader('Vary', 'User-Agent');
+          const compileClassic = project.legacy && (compile === 'always' || (compile === 'auto' && /\b(?:MSIE |Trident\/|Edge\/)/.test(req.headers['user-agent'] ?? '')));
           const viteUrl = posix.join('/@fs/', slash(full)) + url.search;
-          if (!project.legacy && ext !== '.html') { req.url = viteUrl; return next(); }
+          if ((!project.legacy && ext !== '.html') || (['.css', '.scss'].includes(ext) && url.searchParams.has('inline')) || url.searchParams.has('url')) {
+            req.url = viteUrl;
+            return next();
+          }
           let content = await readFile(full);
           if (project.legacy && /\.m?js$/.test(path)) {
             try { if (parseJs(content.toString(), { sourceType: 'unambiguous' }).program.sourceType === 'module') { req.url = viteUrl; return next(); } } catch { /* Classic parse errors are reported by the browser. */ }
+            if (compileClassic) content = await compileClassicScript(content.toString(), full);
           }
           if (ext === '.html') {
             const document = parse(content.toString());
@@ -68,6 +77,10 @@ export function polymerPlugin(project, { testing = false } = {}) {
               if (isScript(node) && attr(node, 'type') === 'module' && attr(node, 'src')) {
                 const src = attr(node, 'src');
                 setAttr(node, 'src', `${src}${src.includes('?') ? '&' : '?'}polymer-module`);
+              }
+              if (compileClassic && isScript(node) && attr(node, 'type')?.toLowerCase() !== 'module' && !attr(node, 'src') && text(node).trim()) {
+                const code = await compileClassicScript(text(node), full);
+                setText(node, code.replace(/<\/script/gi, '<\\/script'));
               }
               if (testing && node.tagName === 'script' && /web-component-tester\/browser\.js(?:[?#]|$)/.test(attr(node, 'src') ?? '')) {
                 const scripts = parseFragment('<script src="/__polymer_test/mocha.js"></script><script src="/__polymer_test/assert.js"></script><script src="/__polymer_test/sinon.js"></script><script src="/__polymer_test/wct.js"></script>').childNodes;
@@ -94,12 +107,30 @@ export function polymerPlugin(project, { testing = false } = {}) {
 }
 export async function serveProject(directory, options = {}) {
   const project = await loadProject(directory);
+  const { protocol = 'http', key, cert, proxyPath, proxyTarget } = options;
+  if (options.compile !== undefined && !['always', 'never', 'auto'].includes(options.compile)) throw new Error('--compile debe ser always, never o auto');
+  if (!['http', 'https'].includes(protocol)) throw new Error('--protocol debe ser http o https');
+  if (protocol === 'https' && (!key || !cert)) throw new Error('HTTPS requiere --key y --cert');
+  if (protocol === 'http' && (key || cert)) throw new Error('--key y --cert requieren --protocol https');
+  const https = protocol === 'https' ? {
+    key: await readFile(resolve(project.root, key)),
+    cert: await readFile(resolve(project.root, cert)),
+  } : undefined;
+  if (Boolean(proxyPath) !== Boolean(proxyTarget)) throw new Error('--proxy-path y --proxy-target deben usarse juntos');
+  let proxy;
+  if (proxyPath) {
+    if (!/^\/(?:[^/?#]+\/)*[^/?#]+$/.test(proxyPath)) throw new Error('--proxy-path debe ser una ruta absoluta sin barra final');
+    const target = URL.parse(proxyTarget);
+    if (!target || !['http:', 'https:'].includes(target.protocol)) throw new Error('--proxy-target debe ser una URL HTTP o HTTPS');
+    const prefix = proxyPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    proxy = { [`^${prefix}(?:/|\\?|$)`]: { target: target.href, changeOrigin: true } };
+  }
   const { createServer } = await import('vite');
   const server = await createServer({
     configFile: false, root: project.root, appType: 'custom', publicDir: false,
     plugins: [polymerPlugin(project, options)],
     optimizeDeps: { noDiscovery: project.legacy, include: [] },
-    server: { host: options.host ?? '127.0.0.1', port: options.port ?? 8081, strictPort: options.port !== 0, open: options.open ?? false, fs: { strict: true, allow: [project.root] } },
+    server: { host: options.host ?? '127.0.0.1', port: options.port ?? 8081, strictPort: options.port !== 0, open: options.open ?? false, https, proxy, fs: { strict: true, allow: [project.root] } },
   });
   try { await server.listen(); return server; }
   catch (error) { await server.close(); throw error; }

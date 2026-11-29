@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, relative, resolve, extname } from 'node:path';
 import { parse as parseJs } from '@babel/parser';
+import { componentDefinitions, syntax } from './component.js';
 import { parse, walk, attr, text, isImport, isScript, references, externalUrl, cssUrls } from './html.js';
 import { inside, safeFile, slash } from './project.js';
 
@@ -48,20 +49,14 @@ export async function analyzeProject(project, entries = project.entries) {
     function javascript(code, module, label) {
       try {
         const ast = parseJs(code, { sourceType: module === null ? 'unambiguous' : module ? 'module' : 'script', allowReturnOutsideFunction: false });
-        const visit = (node) => {
-          if (!node || typeof node !== 'object') return;
+        for (const node of syntax(ast.program)) {
           if (['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type) && node.source) {
             const value = node.source.value;
             if (value.startsWith('.') || value.startsWith('/')) enqueue(value, 'module');
             else warnings.push({ file: path, message: `Módulo npm resuelto por Rolldown/Vite durante build/serve: ${value}` });
           }
-          if (node.type === 'CallExpression' && node.callee?.name === 'Polymer' && node.arguments[0]?.type === 'ObjectExpression') {
-            const property = node.arguments[0].properties.find((p) => (p.key?.name ?? p.key?.value) === 'is');
-            elements.push({ file: path, name: property?.value?.value ?? null });
-          }
-          for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit); else if (value && typeof value === 'object') visit(value);
-        };
-        visit(ast.program);
+        }
+        for (const { name } of componentDefinitions(ast.program)) elements.push({ file: path, name });
         return ast.program.sourceType === 'module';
       } catch (error) { errors.push({ file: label, message: error.message }); }
     }
@@ -91,5 +86,5 @@ export async function analyzeProject(project, entries = project.entries) {
 export function graphReport(project, graph) {
   return { root: project.root, entrypoint: project.entrypoint, elements: graph.elements, errors: graph.errors, warnings: graph.warnings,
     files: [...graph.files.values()].map(({ path, kind, references }) => ({ path, kind, references })),
-    limitations: ['Análisis estático: las URLs calculadas, las peticiones de red y las dependencias cargadas dinámicamente requieren sources/extraDependencies o pruebas de navegador.', 'No sustituye todas las reglas semánticas de polymer-linter.'] };
+    limitations: ['Análisis estático: las URLs calculadas, las peticiones de red y las dependencias cargadas dinámicamente requieren sources/extraDependencies o pruebas de navegador.'] };
 }

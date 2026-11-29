@@ -2,8 +2,7 @@
 
 ## Contrato
 
-Polymer 1 con HTML Imports, Bower y webcomponentsjs 0.7.x debe funcionar en
-navegadores actuales. La CLI se ejecuta en Node 24+. El proyecto del usuario
+Polymer 1 y 2 con HTML Imports, Bower y sus versiones de webcomponentsjs deben funcionar en navegadores actuales. La CLI se ejecuta en Node 24+. El proyecto del usuario
 mantiene sus componentes, scripts clásicos y polymer.json; no se convierte
 implícitamente a Polymer 3, Lit o ESM.
 
@@ -25,15 +24,17 @@ implícitamente a Polymer 3, Lit o ESM.
 - `commands/test.js`: API de Vitest, proyecto de pruebas HTML y proyecto de specs
   nativas. `runtime/legacy-tests.js` dirige Chromium y presenta los fallos a Vitest.
   `runtime/wct-browser.js` adapta las APIs WCT indicadas en la matriz.
-- `commands/init.js`: plantillas Polymer 1 locales; evita sobrescribir archivos.
+- `commands/init.js`: plantillas Polymer 1 y 2 locales; evita sobrescribir archivos.
 - `commands/install.js`: Bower para manifests heredados y npm para package.json.
   Se mantienen como procesos separados, sin invocar polymer-cli antiguo.
 - `commands/analyze.js`: grafo y comprobaciones estáticas con parsers actuales.
-- `commands/semantic.js` + `runtime/semantic-worker.js`: reglas y metadatos de
-  polymer-analyzer/polymer-linter en un worker acotado. Conserva el formato de
-  análisis y autofix, con dependencias vulnerables conocidas sustituidas.
-  El loader solo admite archivos del proyecto; los cambios se aplican en el
-  proceso principal tras comprobar que el archivo conserva su contenido original.
+- `component.js` y `commands/semantic.js`: extracción de registros Polymer 1 y
+  clases Polymer 2 con Babel. Los checks de plantillas usan parse5 y el grafo
+  local. El lint aplica las correcciones de su conjunto de reglas y vuelve a
+  analizar el archivo después de escribirlo.
+- `commands/migrate.js`: convierte un componente por invocación. Usa los AST
+  de JavaScript y HTML para generar un módulo Lit y reporta construcciones que
+  requieren adaptación manual antes de escribir.
 
 Las dependencias pesadas se cargan al ejecutar cada comando. Las versiones se fijan
 con package-lock.json. Babel 7 actualizado permite ejecutar desde Node 24.0;

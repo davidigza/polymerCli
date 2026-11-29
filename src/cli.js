@@ -5,13 +5,14 @@ import { inspectProject } from './doctor.js';
 const common = ['help','version','json','root','verbose'];
 const commandOptions = {
   doctor: [], analyze: ['format','input'], lint: ['input','rules','fix','edits','watch'],
-  serve: ['port','hostname','host','open'],
-  build: ['out-dir','name','preset','bundle','js-minify','css-minify','html-minify','js-compile','add-service-worker','add-push-manifest','insert-prefetch-links','base-path'],
+  serve: ['port','hostname','host','open','protocol','key','cert','proxy-path','proxy-target','compile'],
+  build: ['out-dir','name','preset','bundle','js-minify','css-minify','html-minify','js-compile','add-service-worker','add-push-manifest','insert-prefetch-links','base-path','auto-base-path'],
   init: ['name','type','polymer-version'],
-  install: ['dry-run','ignore-scripts'],
-  test: ['browser','watch','persistent','html','config-file'],
+  install: ['dry-run','ignore-scripts','offline','variants'],
+  test: ['browser','watch','persistent','html','config-file','skip-selenium-install'],
+  migrar: ['output','dry-run','style'],
 };
-const help = `polymer-modern — CLI para proyectos Polymer en Node.js 24+\n\nUso: polymer <comando> [opciones]\n\n  init     --name my-element [--type application|element] [--polymer-version 1]\n  install  [--dry-run] [--ignore-scripts] (Bower y/o npm)\n  serve    [--port 8081] [--hostname 127.0.0.1] [--open]\n  build    [--preset es6-bundled|es6-unbundled|es5-bundled] [--out-dir build]\n  test     [--html 'test/*_test.html'] [--browser chromium] [--watch]\n  analyze  [--format polymer|graph] [--json]\n  lint     [--rules polymer-1] [--fix] [--watch] [--json]\n  doctor   [--json]\n\nOpciones comunes: --root ruta, --help, --version\nPolymer 1: HTML Imports, scripts clásicos, Bower y polyfills.\nConsulta README.md y docs/compatibility.md para el alcance de compatibilidad.\n`;
+const help = `polymer-modern — CLI para proyectos Polymer en Node.js 24+\n\nUso: polymer <comando> [opciones]\n\n  init     [polymer-{1,2}-{application,element}] [--name my-element] [--type application|element] [--polymer-version 1|2]\n  install  [--dry-run] [--ignore-scripts] [--offline] [--variants] (alias: i)\n  serve    [--port 8081] [--hostname 127.0.0.1] [--open] [--compile always|never|auto]\n           [--protocol https --key key.pem --cert cert.pem] [--proxy-path /api --proxy-target URL]\n  build    [--preset es6-bundled|es6-unbundled|es5-bundled] [--out-dir build] [--auto-base-path]\n  test     [--html 'test/*_test.html'] [--browser chromium] [--watch] [--skip-selenium-install]\n  analyze  [--format polymer|graph] [--json]\n  lint     [--rules polymer-1] [--fix] [--watch] [--json]\n  doctor   [--json]\n  migrar   componente.html [--output componente.lit.js] [--style inline|css|scss] [--dry-run]\n\nOpciones comunes: --root ruta, --help, --version\nPolymer 1 y 2: HTML Imports, scripts clásicos, Bower y polyfills.\nConsulta README.md y docs/compatibility.md para el alcance de compatibilidad.\n`;
 try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' }, json: { type: 'boolean' }, verbose: { type: 'boolean', short: 'v' },
@@ -19,25 +20,41 @@ try {
     'out-dir': { type: 'string' }, name: { type: 'string' }, preset: { type: 'string' }, bundle: { type: 'boolean' },
     'js-minify': { type: 'boolean' }, 'css-minify': { type: 'boolean' }, 'html-minify': { type: 'boolean' }, 'js-compile': { type: 'boolean' },
     'add-service-worker': { type: 'boolean' }, 'add-push-manifest': { type: 'boolean' }, 'insert-prefetch-links': { type: 'boolean' }, 'base-path': { type: 'string' },
+    protocol: { type: 'string' }, key: { type: 'string' }, cert: { type: 'string' }, 'proxy-path': { type: 'string' }, 'proxy-target': { type: 'string' },
+    offline: { type: 'boolean' }, variants: { type: 'boolean' },
+    'auto-base-path': { type: 'boolean' },
+    output: { type: 'string' }, style: { type: 'string' },
+    compile: { type: 'string' }, 'skip-selenium-install': { type: 'boolean' },
     type: { type: 'string' }, 'polymer-version': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'ignore-scripts': { type: 'boolean' },
     browser: { type: 'string' }, watch: { type: 'boolean' }, persistent: { type: 'boolean' }, html: { type: 'string' }, 'config-file': { type: 'string' },
     format: { type: 'string' }, input: { type: 'string', multiple: true, short: 'i' }, rules: { type: 'string', multiple: true, short: 'r' }, fix: { type: 'boolean' }, edits: { type: 'string', multiple: true, short: 'e' },
   } });
-  const [command, ...extra] = positionals;
+  const [invoked, ...extra] = positionals;
+  const command = invoked === 'i' ? 'install' : invoked === 'migrate' ? 'migrar' : invoked;
   if (values.version) console.log(`polymer-cli-modern ${metadata.version}`);
   else if (values.help || !command || command === 'help') console.log(help);
   else {
     if (!commandOptions[command]) throw new Error(`Comando no disponible: ${command}. Consulta --help.`);
-    if (extra.length && !['lint','analyze'].includes(command)) throw new Error('Argumentos adicionales no reconocidos; consulta --help');
+    if (command === 'migrar' && extra.length !== 1) throw new Error('Uso: polymer migrar <componente.html> [--output componente.lit.js] [--style inline|css|scss] [--dry-run]');
+    if (extra.length && !['lint','analyze','migrar'].includes(command) && !(command === 'init' && extra.length === 1)) throw new Error('Argumentos adicionales no reconocidos; consulta --help');
     for (const key of Object.keys(values)) if (![...common, ...commandOptions[command]].includes(key)) throw new Error(`--${key} no es una opción de ${command}`);
     const output = (data) => console.log(values.json ? JSON.stringify(data, null, 2) : typeof data === 'string' ? data : JSON.stringify(data, null, 2));
     if (command === 'doctor') {
       const report = await inspectProject(values.root); output(report); if (!report.healthy) process.exitCode = 1;
+    } else if (command === 'migrar') {
+      const { migrateComponent } = await import('./commands/migrate.js');
+      const report = await migrateComponent(values.root, extra[0], { output: values.output, dryRun: values['dry-run'], style: values.style });
+      output(report);
+      if (report.blocked) process.exitCode = 1;
     } else if (command === 'serve') {
       const port = values.port === undefined ? 8081 : Number(values.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port debe estar entre 0 y 65535');
       const { serveProject } = await import('./commands/serve.js');
-      const server = await serveProject(values.root, { port, host: values.hostname ?? values.host, open: values.open });
+      const server = await serveProject(values.root, {
+        port, host: values.hostname ?? values.host, open: values.open,
+        protocol: values.protocol, key: values.key, cert: values.cert, compile: values.compile,
+        proxyPath: values['proxy-path'], proxyTarget: values['proxy-target'],
+      });
       server.printUrls();
       const { loadProject } = await import('./project.js'); const project = await loadProject(values.root);
       if (project.legacy) console.log(`Componentes: ${server.resolvedUrls.local[0] ?? server.resolvedUrls.network[0] ?? '/'}components/${project.name}/`);
@@ -51,11 +68,12 @@ try {
         if (values[`${prefix}-${key}`] !== undefined) (options[prefix] ??= {})[key] = values[`${prefix}-${key}`];
       }
       for (const [flag, key] of Object.entries({ 'out-dir':'outDir','add-service-worker':'addServiceWorker','add-push-manifest':'addPushManifest','insert-prefetch-links':'insertPrefetchLinks','base-path':'basePath' })) if (values[flag] !== undefined) options[key] = values[flag];
+      if (values['auto-base-path']) options.autoBasePath = true;
       output(await buildProject(values.root, options));
     } else if (command === 'init') {
-      const { initProject } = await import('./commands/init.js'); output(await initProject(values.root, { name: values.name, type: values.type, polymerVersion: values['polymer-version'] }));
+      const { initProject } = await import('./commands/init.js'); output(await initProject(values.root, { name: values.name, type: values.type, polymerVersion: values['polymer-version'], template: extra[0] }));
     } else if (command === 'install') {
-      const { installProject } = await import('./commands/install.js'); output(await installProject(values.root, { dryRun: values['dry-run'], ignoreScripts: values['ignore-scripts'] }));
+      const { installProject } = await import('./commands/install.js'); output(await installProject(values.root, { dryRun: values['dry-run'], ignoreScripts: values['ignore-scripts'], offline: values.offline, variants: values.variants }));
     } else if (command === 'analyze' || command === 'lint') {
       const input = [...(values.input ?? []), ...extra];
       if (command === 'analyze' && values.format === 'graph') {

@@ -1,11 +1,13 @@
 import { readFile, writeFile, mkdir, mkdtemp, readdir, rename, rm, stat, glob, realpath } from 'node:fs/promises';
 import { dirname, resolve, relative, extname, basename } from 'node:path';
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { rolldown } from 'rolldown';
 import { minify as minifyJs } from 'rolldown/utils';
-import { loadProject, projectPath, inside, slash } from '../project.js';
+import { loadProject, projectPath, inside, safeFile, slash } from '../project.js';
 import { analyzeProject, resolveReference } from '../graph.js';
-import { parse, parseFragment, serialize, walk, attr, setAttr, isImport, isScript, text, setText, references, replaceNode, externalUrl } from '../html.js';
+import { compileClassicScript } from '../runtime/javascript.js';
+import { parse, parseFragment, serialize, walk, attr, setAttr, isImport, isScript, text, setText, references, replaceNode, externalUrl, cssUrlMatches } from '../html.js';
 
 const marker = '.polymer-modern-build.json';
 const presets = {
@@ -35,11 +37,7 @@ function buildOptions(input = {}) {
   return result;
 }
 async function classic(code, file, options) {
-  if (options.js.compile) {
-    const { transformAsync } = await import('@babel/core');
-    const { default: presetEnv } = await import('@babel/preset-env');
-    code = (await transformAsync(code, { filename: file, sourceType: 'script', configFile: false, babelrc: false, presets: [[presetEnv, { targets: { ie: '11' }, modules: false }]], comments: true })).code;
-  }
+  if (options.js.compile) code = await compileClassicScript(code, file);
   if (options.js.minify) {
     const result = await minifyJs(file, code, { module: false, compress: false, mangle: { toplevel: false, keepNames: true }, codegen: { legalComments: 'inline' } });
     if (result.errors.length) throw new Error(`Rolldown: ${file}: ${result.errors.map((e) => e.message).join(', ')}`);
@@ -60,6 +58,41 @@ function rebaseCss(project, css, from, target) {
     const output = relocated(project, from, target, value);
     return d !== undefined ? `@import "${output}"` : `url("${output}")`;
   });
+}
+
+async function outputAssetUrl(project, output, ref) {
+  if (ref.path === '_polymer' || ref.path.startsWith('_polymer/')) throw new Error('La ruta _polymer está reservada para módulos generados');
+  const bytes = await readFile(await safeFile(project.root, ref.path));
+  const destination = projectPath(output, ref.path);
+  await mkdir(dirname(destination), { recursive: true });
+  await writeFile(destination, bytes);
+  const url = '../' + ref.path.split('/').map(encodeURIComponent).join('/') + ref.suffix;
+  return `new URL(${JSON.stringify(url)}, import.meta.url).href`;
+}
+
+async function inlineStylesheet(project, file, output, minify) {
+  const filename = await safeFile(project.root, file);
+  let source;
+  if (extname(file) === '.scss') {
+    const require = createRequire(resolve(project.root, 'package.json'));
+    const sassId = ['sass-embedded', 'sass'].find((name) => {
+      try { return Boolean(require.resolve(name)); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; return false; }
+    });
+    if (!sassId) throw new Error(`${file}: instala sass o sass-embedded en el proyecto para compilar SCSS`);
+    source = (await require(sassId).compileAsync(filename)).css;
+  } else source = await readFile(filename, 'utf8');
+  source = await minify(source, file);
+  const chunks = [];
+  let offset = 0;
+  for (const { value, index, length, imported } of cssUrlMatches(source)) {
+    if (imported || externalUrl(value) || value.startsWith('/')) continue;
+    const ref = resolveReference(project, file, value);
+    chunks.push(JSON.stringify(source.slice(offset, index) + 'url('));
+    chunks.push(`JSON.stringify(${await outputAssetUrl(project, output, ref)})`);
+    offset = index + length - 1;
+  }
+  chunks.push(JSON.stringify(source.slice(offset)));
+  return { code: 'export default ' + chunks.join(' + ') + ';', moduleType: 'js' };
 }
 
 async function writeVariant(project, graph, output, options) {
@@ -161,17 +194,33 @@ async function writeVariant(project, graph, output, options) {
   if (modules.size) {
     if ([...graph.files.keys()].some((path) => path === '_polymer' || path.startsWith('_polymer/'))) throw new Error('La ruta _polymer está reservada para los módulos generados');
     const input = {};
+    const inlineSheetPrefix = '\0polymer-style:';
+    const assetUrlPrefix = '\0polymer-asset-url:';
     for (const [id, mod] of modules) input[mod.name] = mod.source === null ? resolve(project.root, id) : `\0polymer:${id}`;
     const bundle = await rolldown({ input, treeshake: false, plugins: [{
       name: 'polymer-inline-modules',
       resolveId(id, importer) {
         if (id.startsWith('\0polymer:')) return id;
+        const inlineSheet = /\.(?:css|scss)\?inline$/.test(id);
+        const assetUrl = /\?url(?:&no-inline)?$/.test(id);
+        if (id.startsWith('.') && (inlineSheet || assetUrl) && importer) {
+          const from = importer.startsWith('\0polymer:') ? modules.get(importer.slice(9)).importer : slash(relative(project.root, importer));
+          const ref = resolveReference(project, from, id);
+          return (inlineSheet ? inlineSheetPrefix : assetUrlPrefix) + ref.path;
+        }
         if (importer?.startsWith('\0polymer:') && id.startsWith('.')) {
           const original = modules.get(importer.slice(9));
           return resolve(project.root, dirname(original.importer), id);
         }
       },
-      load(id) { if (id.startsWith('\0polymer:')) return modules.get(id.slice(9)).source; },
+      async load(id) {
+        if (id.startsWith(inlineSheetPrefix)) return inlineStylesheet(project, id.slice(inlineSheetPrefix.length), output, css);
+        if (id.startsWith(assetUrlPrefix)) {
+          const url = await outputAssetUrl(project, output, { path: id.slice(assetUrlPrefix.length), suffix: '' });
+          return { code: `export default ${url};`, moduleType: 'js' };
+        }
+        if (id.startsWith('\0polymer:')) return modules.get(id.slice(9)).source;
+      },
     }] });
     try { await bundle.write({ dir: resolve(output, '_polymer'), format: 'es', entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js', minify: options.js.minify, sourcemap: true }); }
     finally { await bundle.close(); }
@@ -193,7 +242,7 @@ async function writeVariant(project, graph, output, options) {
 }
 export async function buildProject(directory, overrides = {}) {
   const project = await loadProject(directory);
-  const { outDir = 'build', ...buildOverrides } = overrides;
+  const { outDir = 'build', autoBasePath, ...buildOverrides } = overrides;
   const target = projectPath(project.root, outDir);
   if (target === project.root || project.entries.some((entry) => inside(target, resolve(project.root, entry))) || inside(resolve(project.root, project.componentDir), target)) throw new Error('El directorio de salida se solapa con las fuentes');
   let ancestor = dirname(target);
@@ -208,7 +257,8 @@ export async function buildProject(directory, overrides = {}) {
     const metadata = contents.includes(marker) ? JSON.parse(await readFile(resolve(target, marker), 'utf8')) : null;
     if (metadata && metadata.root !== project.root) throw new Error('La salida pertenece a otro proyecto');
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const builds = Object.keys(buildOverrides).length ? [buildOptions(buildOverrides)] : (project.config.builds?.length ? project.config.builds.map(buildOptions) : [buildOptions()]);
+  const configurations = Object.keys(buildOverrides).length ? [buildOverrides] : (project.config.builds?.length ? project.config.builds : [{}]);
+  const builds = configurations.map((config) => buildOptions(autoBasePath ? { ...config, basePath: true } : config));
   if (new Set(builds.map((b) => b.name)).size !== builds.length) throw new Error('Los nombres de build deben ser únicos');
   const sources = [];
   const sourceWarnings = [];

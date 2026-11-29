@@ -13,7 +13,7 @@ export async function inspectProject(directory, nodeVersion = process.versions.n
     { name: 'dependencies', ok: manifest !== null || bower !== null, detail: bower ? 'Bower (Polymer 1/2)' : manifest ? 'npm' : 'No se encontró bower.json ni package.json' },
   ];
   return { root, healthy: checks.every((check) => check.ok), checks, config,
-    warnings: bower ? ['Polymer 1: se necesitan webcomponentsjs 0.7.x y las dependencias Bower instaladas; doctor no ejecuta la aplicación.'] : [],
-    migration: { serve: 'implemented', build: 'implemented', init: 'polymer-1', lint: 'polymer-semantic', test: 'vitest-and-html-compat', analyze: 'polymer-semantic-and-graph', install: 'bower-and-npm' },
+    warnings: bower ? ['Polymer 1/2: se necesitan las dependencias Bower instaladas y los polyfills correspondientes a la versión del proyecto.'] : [],
+    migration: { serve: 'implemented', build: 'implemented', init: 'polymer-1-and-2', lint: 'polymer-semantic', test: 'vitest-and-html-compat', analyze: 'polymer-semantic-and-graph', install: 'bower-and-npm', migrar: 'polymer-1-and-2-to-lit' },
   };
 }

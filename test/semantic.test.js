@@ -38,3 +38,55 @@ test('respeta ignoreWarnings y rechaza reglas inexistentes', async (t) => {
   expect((await semanticAnalysis(root,{mode:'lint'})).warnings).toEqual([]);
   await expect(semanticAnalysis(root,{mode:'lint',rules:['not-a-rule']})).rejects.toThrow();
 });
+
+test('recupera reglas de nombres, orden, behaviors y delimitadores', async (t) => {
+  const root = await temp(t);
+  await writeFile(resolve(root, 'index.html'), `<script>
+    Polymer({is: 'demo-widget', behaviours: []});
+    Polymer({is: 'invalid'});
+  </script><dom-module id="demo-widget"><template><span>[[name]</span></template></dom-module>`);
+  const result = await semanticAnalysis(root, { mode: 'lint' });
+  expect(result.warnings.map(({ code }) => code)).toEqual(expect.arrayContaining([
+    'behaviors-spelling', 'element-before-dom-module', 'unbalanced-delimiters', 'invalid-element-name',
+  ]));
+  expect(result.warnings.find(({ code }) => code === 'unbalanced-delimiters').range.start.line).toBe(3);
+});
+
+test('polymer-2-hybrid corrige el atributo name de dom-module sin reserializar HTML', async (t) => {
+  const root = await temp(t);
+  const source = "<!--original--><dom-module name='demo-widget'><template>[[name]]</template><script>Polymer({is: 'demo-widget', properties: {name: String}});</script></dom-module>";
+  const file = resolve(root, 'index.html');
+  await writeFile(file, source);
+  const result = await semanticAnalysis(root, { mode: 'lint', rules: ['polymer-2-hybrid'], fix: true });
+  expect(result.warnings).toEqual([]);
+  expect(result.changed).toEqual(['index.html']);
+  expect(await readFile(file, 'utf8')).toBe(source.replace("name='demo-widget'", "id='demo-widget'"));
+});
+
+test('polymer-2 detecta super y createElement y combina correcciones CSS con estilos fuera del template', async (t) => {
+  const root = await temp(t);
+  const file = resolve(root, 'index.html');
+  await writeFile(file, `<dom-module id="demo-widget"><style>:host >>> span { @apply(--theme); color: var(--color, --fallback); }</style><template></template>
+    <script>class Demo extends Polymer.Element { connectedCallback() {} }
+    customElements.define('demo-widget', Demo);
+    document.createElement('button', { is: 'demo-widget' });
+    </script></dom-module>`);
+  const result = await semanticAnalysis(root, { mode: 'lint', rules: ['polymer-2'], fix: true });
+  expect(await readFile(file, 'utf8')).toContain('<template><style>:host >>> span { @apply --theme; color: var(--color, var(--fallback)); }</style>');
+  expect(result.warnings.map(({ code }) => code)).toEqual(expect.arrayContaining([
+    'call-super-in-callbacks', 'create-element-is-property-extension', 'deprecated-shadow-dom-selectors',
+  ]));
+  expect(result.warnings.map(({ code }) => code)).not.toContain('at-apply-with-parens');
+});
+
+test('lint distingue métodos reales de propiedades llamadas en bindings y observers', async (t) => {
+  const root = await temp(t);
+  await writeFile(resolve(root, 'index.html'), `<dom-module id="demo-widget"><template>[[format(label)]] [[label(label)]]</template><script>
+    Polymer({is: 'demo-widget', properties: {label: {type: String, observer: 'missing'}},
+      format(label) { return label; }
+    });</script></dom-module>`);
+  const result = await semanticAnalysis(root, { mode: 'lint', rules: ['databinding-calls-must-be-functions'] });
+  expect(result.warnings.map(({ message }) => message)).toEqual([
+    'missing no es un método conocido de demo-widget', 'label no es un método conocido de demo-widget',
+  ]);
+});

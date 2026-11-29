@@ -3,6 +3,8 @@ import { mkdtemp, readFile, writeFile, cp, mkdir, symlink, rm } from 'node:fs/pr
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright';
 import { initProject } from '../src/commands/init.js';
 import { installProject } from '../src/commands/install.js';
 import { buildProject } from '../src/commands/build.js';
@@ -67,6 +69,107 @@ test('rechaza flags ajenos y errores de configuración con código 1', async () 
   expect((await run(['doctor','--port','1234'])).status).toBe(1);
   expect((await run(['build','--preset','unknown','--root',fixture])).status).toBe(1);
   expect((await run(['serve','--port','wrong'])).status).toBe(1);
+});
+
+test('acepta plantilla posicional e instala con el alias y modo offline', async (t) => {
+  const root = await temp(t);
+  const generated = await run(['init', 'polymer-1-element:app', '--root', root, '--name', 'legacy-element']);
+  expect(generated.stderr).toBe('');
+  expect(generated.status).toBe(0);
+  expect(JSON.parse(generated.stdout).type).toBe('element');
+  const manifestPath = resolve(root, 'bower.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.variants = { alternate: { dependencies: { polymer: 'Polymer/polymer#v1.10.0' } } };
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const install = await run(['i', '--root', root, '--offline', '--variants', '--dry-run']);
+  expect(install.status).toBe(0);
+  const { plans } = JSON.parse(install.stdout);
+  expect(plans[0].args).toContain('--offline');
+  expect(plans[1]).toMatchObject({ variant: 'alternate', directory: 'bower_components-alternate' });
+});
+
+test('auto-base-path aplica el nombre de cada variante configurada', async (t) => {
+  const root = await temp(t);
+  await cp(fixture, root, { recursive: true });
+  const index = resolve(root, 'index.html');
+  await writeFile(index, (await readFile(index, 'utf8')).replace('<head>', '<head><base href="/">'));
+  expect((await run(['build', '--root', root, '--auto-base-path'])).status).toBe(0);
+  for (const name of ['bundled', 'unbundled']) {
+    expect(await readFile(resolve(root, 'build', name, 'index.html'), 'utf8')).toMatch(new RegExp(`<base href=["']?/${name}/`));
+  }
+});
+
+test('sirve un prefijo mediante proxy y conserva las rutas vecinas', async () => {
+  const upstream = createServer((req, res) => res.end(req.url));
+  await new Promise((resolve, reject) => upstream.once('error', reject).listen(0, '127.0.0.1', resolve));
+  let server;
+  try {
+    server = await serveProject(fixture, { port: 0, proxyPath: '/api', proxyTarget: `http://127.0.0.1:${upstream.address().port}` });
+    const origin = server.resolvedUrls.local[0];
+    expect(await (await fetch(new URL('/api?query=1', origin))).text()).toBe('/api?query=1');
+    expect(await (await fetch(new URL('/api/item', origin))).text()).toBe('/api/item');
+    expect((await fetch(new URL('/api-other', origin))).status).toBe(404);
+  } finally {
+    await server?.close();
+    await new Promise((resolve) => upstream.close(resolve));
+  }
+});
+
+test('compila scripts clásicos externos e inline al servir con compile always', async (t) => {
+  const root = await temp(t);
+  await writeFile(resolve(root, 'bower.json'), '{"name":"compile-fixture"}');
+  await writeFile(resolve(root, 'index.html'), '<script>window.inline = () => 1;</script><script src="/classic.js"></script>');
+  await writeFile(resolve(root, 'classic.js'), 'window.external = () => 2;');
+  const server = await serveProject(root, { port: 0, compile: 'always' });
+  try {
+    const origin = server.resolvedUrls.local[0];
+    expect(await (await fetch(origin)).text()).toContain('window.inline = function');
+    expect(await (await fetch(new URL('/classic.js', origin))).text()).toContain('window.external = function');
+  } finally {
+    await server.close();
+  }
+});
+
+test('Vite sirve dependencias npm optimizadas sin exponer archivos ocultos', async (t) => {
+  const root = await temp(t);
+  const dependency = resolve(root, 'node_modules/migration-dependency');
+  await mkdir(dependency, { recursive: true });
+  await writeFile(resolve(root, 'package.json'), '{"name":"migration-test","type":"module","dependencies":{"migration-dependency":"1.0.0"}}');
+  await writeFile(resolve(dependency, 'package.json'), '{"name":"migration-dependency","version":"1.0.0","type":"module","exports":"./index.js"}');
+  await writeFile(resolve(dependency, 'index.js'), 'export const label = "optimizado";');
+  await writeFile(resolve(root, 'index.html'), '<script type="module" src="/main.js"></script><p></p>');
+  await writeFile(resolve(root, 'main.js'), 'import { label } from "migration-dependency"; document.querySelector("p").textContent = label;');
+  await writeFile(resolve(root, '.private'), 'PRIVATE=fixture');
+  const server = await serveProject(root, { port: 0 });
+  let browser;
+  try {
+    browser = await chromium.launch();
+    const page = await browser.newPage();
+    const origin = server.resolvedUrls.local[0];
+    const [optimized] = await Promise.all([
+      page.waitForResponse((response) => response.url().includes('/.vite/deps/migration-dependency.js')),
+      page.goto(origin),
+    ]);
+    expect(optimized.status()).toBe(200);
+    await page.waitForFunction(() => document.querySelector('p').textContent === 'optimizado');
+    expect((await fetch(new URL('/.private', origin))).status).toBe(403);
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
+
+test('las suites WCT esperan HTMLImports.whenReady de Polymer 2', async (t) => {
+  const root = await temp(t);
+  await writeFile(resolve(root, 'bower.json'), '{"name":"imports-fixture"}');
+  await writeFile(resolve(root, 'index.html'), `<script>
+    window.HTMLImports = { whenReady(callback) { setTimeout(() => {
+      window.imported = true;
+      callback();
+    }, 100); } };
+  </script><script src="/bower_components/web-component-tester/browser.js"></script>
+  <script>test('importado', () => assert.isTrue(window.imported));</script>`);
+  expect((await runHtmlSuite(root, 'index.html', { timeout: 2500 })).passed).toBe(1);
 });
 
 test('Vite bloquea symlinks fuera del proyecto y respeta HEAD', async (t) => {

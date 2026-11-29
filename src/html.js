@@ -30,6 +30,15 @@ export function references(node) {
   }
   return result;
 }
+export function* cssUrlMatches(css) {
+  const tokens = /\/\*[\s\S]*?\*\/|\burl\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s)]*))\s*\)|@import\s+(?:"([^"]+)"|'([^']+)')|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gi;
+  for (const match of css.matchAll(tokens)) {
+    const url = match[1] ?? match[2] ?? match[3];
+    const imported = match[4] ?? match[5];
+    if (url || imported) yield { value: url ?? imported, index: match.index, length: match[0].length, imported: Boolean(imported) };
+  }
+}
+
 export function cssUrls(css) {
-  return [...css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]*))\s*\)|@import\s+["']([^"']+)["']/gi)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]).filter((v) => v && !externalUrl(v));
+  return [...cssUrlMatches(css)].map(({ value }) => value).filter((value) => !externalUrl(value));
 }
