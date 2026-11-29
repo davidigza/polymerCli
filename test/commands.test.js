@@ -100,14 +100,24 @@ test('auto-base-path aplica el nombre de cada variante configurada', async (t) =
 });
 
 test('sirve un prefijo mediante proxy y conserva las rutas vecinas', async () => {
-  const upstream = createServer((req, res) => res.end(req.url));
+  const upstream = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    if (req.url === '/api?query=1') {
+      res.end('consulta recibida');
+    } else if (req.url === '/api/item') {
+      res.end('ruta recibida');
+    } else {
+      res.statusCode = 400;
+      res.end('solicitud inesperada');
+    }
+  });
   await new Promise((resolve, reject) => upstream.once('error', reject).listen(0, '127.0.0.1', resolve));
   let server;
   try {
     server = await serveProject(fixture, { port: 0, proxyPath: '/api', proxyTarget: `http://127.0.0.1:${upstream.address().port}` });
     const origin = server.resolvedUrls.local[0];
-    expect(await (await fetch(new URL('/api?query=1', origin))).text()).toBe('/api?query=1');
-    expect(await (await fetch(new URL('/api/item', origin))).text()).toBe('/api/item');
+    expect(await (await fetch(new URL('/api?query=1', origin))).text()).toBe('consulta recibida');
+    expect(await (await fetch(new URL('/api/item', origin))).text()).toBe('ruta recibida');
     expect((await fetch(new URL('/api-other', origin))).status).toBe(404);
   } finally {
     await server?.close();
