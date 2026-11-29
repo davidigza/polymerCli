@@ -1,0 +1,196 @@
+{
+  "root": "/Users/davidigza/Documents/polymerCli/test/fixtures/polymer1",
+  "entrypoint": "index.html",
+  "elements": [
+    {
+      "file": "src/legacy-app.html",
+      "name": "legacy-app"
+    },
+    {
+      "file": "src/lazy-view.html",
+      "name": "lazy-view"
+    },
+    {
+      "file": "bower_components/polymer/polymer.html",
+      "name": "custom-style"
+    },
+    {
+      "file": "bower_components/polymer/polymer.html",
+      "name": "dom-template"
+    },
+    {
+      "file": "bower_components/polymer/polymer.html",
+      "name": "dom-repeat"
+    },
+    {
+      "file": "bower_components/polymer/polymer.html",
+      "name": "array-selector"
+    },
+    {
+      "file": "bower_components/polymer/polymer.html",
+      "name": "dom-if"
+    },
+    {
+      "file": "bower_components/polymer/polymer.html",
+      "name": "dom-bind"
+    }
+  ],
+  "errors": [],
+  "warnings": [],
+  "files": [
+    {
+      "path": "index.html",
+      "kind": "html",
+      "references": [
+        {
+          "path": "bower_components/webcomponentsjs/webcomponents-lite.js",
+          "suffix": "",
+          "kind": "asset",
+          "original": "bower_components/webcomponentsjs/webcomponents-lite.js"
+        },
+        {
+          "path": "src/classic.js",
+          "suffix": "",
+          "kind": "asset",
+          "original": "src/classic.js"
+        },
+        {
+          "path": "src/legacy-app.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "src/legacy-app.html"
+        },
+        {
+          "path": "src/modern.js",
+          "suffix": "",
+          "kind": "asset",
+          "original": "src/modern.js"
+        }
+      ]
+    },
+    {
+      "path": "src/legacy-app.html",
+      "kind": "html",
+      "references": [
+        {
+          "path": "src/shared-behavior.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "shared-behavior.html"
+        },
+        {
+          "path": "src/shell-only.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "shell-only.html"
+        },
+        {
+          "path": "assets/icon.svg",
+          "suffix": "",
+          "kind": "asset",
+          "original": "../assets/icon.svg"
+        },
+        {
+          "path": "assets/icon.svg",
+          "suffix": "",
+          "kind": "asset",
+          "original": "../assets/icon.svg"
+        }
+      ]
+    },
+    {
+      "path": "src/lazy-view.html",
+      "kind": "html",
+      "references": [
+        {
+          "path": "src/shared-behavior.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "shared-behavior.html"
+        }
+      ]
+    },
+    {
+      "path": "src/classic.js",
+      "kind": "js",
+      "references": []
+    },
+    {
+      "path": "src/modern.js",
+      "kind": "js",
+      "references": [
+        {
+          "path": "src/value.js",
+          "suffix": "",
+          "kind": "module",
+          "original": "./value.js"
+        }
+      ]
+    },
+    {
+      "path": "src/shared-behavior.html",
+      "kind": "html",
+      "references": [
+        {
+          "path": "bower_components/polymer/polymer.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "../bower_components/polymer/polymer.html"
+        }
+      ]
+    },
+    {
+      "path": "src/shell-only.html",
+      "kind": "html",
+      "references": []
+    },
+    {
+      "path": "src/value.js",
+      "kind": "js",
+      "references": []
+    },
+    {
+      "path": "assets/icon.svg",
+      "kind": "svg",
+      "references": []
+    },
+    {
+      "path": "bower_components/webcomponentsjs/webcomponents-lite.js",
+      "kind": "js",
+      "references": []
+    },
+    {
+      "path": "bower_components/polymer/polymer.html",
+      "kind": "html",
+      "references": [
+        {
+          "path": "bower_components/polymer/polymer-mini.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "polymer-mini.html"
+        }
+      ]
+    },
+    {
+      "path": "bower_components/polymer/polymer-mini.html",
+      "kind": "html",
+      "references": [
+        {
+          "path": "bower_components/polymer/polymer-micro.html",
+          "suffix": "",
+          "kind": "html-import",
+          "original": "polymer-micro.html"
+        }
+      ]
+    },
+    {
+      "path": "bower_components/polymer/polymer-micro.html",
+      "kind": "html",
+      "references": []
+    }
+  ],
+  "limitations": [
+    "Análisis estático: las URLs calculadas, las peticiones de red y las dependencias cargadas dinámicamente requieren sources/extraDependencies o pruebas de navegador.",
+    "No sustituye todas las reglas semánticas de polymer-linter."
+  ]
+}

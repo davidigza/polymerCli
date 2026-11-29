@@ -1,0 +1,17 @@
+<link rel="import" href="shared-behavior.html">
+<link rel="import" href="shell-only.html">
+<dom-module id="legacy-app">
+  <template>
+    <style>:host { display: block; } #message { color: rgb(0, 80, 120); } #icon { background-image: url('../assets/icon.svg'); width: 16px; height: 16px; }</style>
+    <p id="message">[[greeting]]</p>
+    <img id="image" src="../assets/icon.svg"><div id="icon"></div>
+    <button id="change" on-tap="changeGreeting">Cambiar</button>
+  </template>
+  <script>
+    Polymer({
+      is: 'legacy-app', behaviors: [SharedBehavior],
+      changeGreeting: function () { this.greeting = 'Actualizado'; },
+      loadLazy: function (done) { this.importHref(this.resolveUrl('lazy-view.html'), done); }
+    });
+  </script>
+</dom-module>

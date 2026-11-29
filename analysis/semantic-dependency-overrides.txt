@@ -1,0 +1,7 @@
+polymer-cli-modern@0.2.0 /Users/davidigza/Documents/polymerCli
+└─┬ polymer-linter@3.0.1
+  ├── babel-traverse@npm:@babel/traverse@7.29.7
+  └─┬ validate-element-name@2.1.1
+    └─┬ meow@3.7.0
+      └── trim-newlines@3.0.1 overridden
+

@@ -1,0 +1,121 @@
+[
+  {
+    "id": "polymer-cli-modern@0.2.0",
+    "name": "polymer-cli-modern",
+    "version": "0.2.0",
+    "size": 27049,
+    "unpackedSize": 84172,
+    "shasum": "6beabcc9f8cb0592d201518992b302d5948517c0",
+    "integrity": "sha512-3DWBtRscy4WiAAR4GUXTcqdWkKenn1+166ROjCljGCXhm9Ysgg1bE937tZyAoQOy63nYPrVnSCSqAH30XlXKXg==",
+    "filename": "polymer-cli-modern-0.2.0.tgz",
+    "files": [
+      {
+        "path": "README.md",
+        "size": 4266,
+        "mode": 420
+      },
+      {
+        "path": "docs/architecture.md",
+        "size": 5109,
+        "mode": 420
+      },
+      {
+        "path": "docs/compatibility.md",
+        "size": 5399,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 1241,
+        "mode": 420
+      },
+      {
+        "path": "src/cli.js",
+        "size": 8453,
+        "mode": 493
+      },
+      {
+        "path": "src/commands/analyze.js",
+        "size": 934,
+        "mode": 420
+      },
+      {
+        "path": "src/commands/build.js",
+        "size": 16163,
+        "mode": 420
+      },
+      {
+        "path": "src/commands/init.js",
+        "size": 3918,
+        "mode": 420
+      },
+      {
+        "path": "src/commands/install.js",
+        "size": 1819,
+        "mode": 420
+      },
+      {
+        "path": "src/commands/semantic.js",
+        "size": 2097,
+        "mode": 420
+      },
+      {
+        "path": "src/commands/serve.js",
+        "size": 6410,
+        "mode": 420
+      },
+      {
+        "path": "src/commands/test.js",
+        "size": 4155,
+        "mode": 420
+      },
+      {
+        "path": "src/doctor.js",
+        "size": 1404,
+        "mode": 420
+      },
+      {
+        "path": "src/graph.js",
+        "size": 5808,
+        "mode": 420
+      },
+      {
+        "path": "src/html.js",
+        "size": 1998,
+        "mode": 420
+      },
+      {
+        "path": "src/index.js",
+        "size": 473,
+        "mode": 420
+      },
+      {
+        "path": "src/project.js",
+        "size": 3935,
+        "mode": 420
+      },
+      {
+        "path": "src/runtime/browser.js",
+        "size": 1103,
+        "mode": 420
+      },
+      {
+        "path": "src/runtime/legacy-tests.js",
+        "size": 3453,
+        "mode": 420
+      },
+      {
+        "path": "src/runtime/semantic-worker.js",
+        "size": 3065,
+        "mode": 420
+      },
+      {
+        "path": "src/runtime/wct-browser.js",
+        "size": 2969,
+        "mode": 420
+      }
+    ],
+    "entryCount": 21,
+    "bundled": []
+  }
+]

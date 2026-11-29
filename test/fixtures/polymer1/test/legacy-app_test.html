@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script src="../bower_components/webcomponentsjs/webcomponents-lite.js"></script>
+<script src="../bower_components/web-component-tester/browser.js"></script>
+<link rel="import" href="../src/legacy-app.html">
+</head><body>
+<test-fixture id="app"><template><legacy-app></legacy-app></template></test-fixture>
+<script>
+suite('Polymer 1 HTML suite', function () {
+  test('data binding y fixtures', function () {
+    var element = fixture('app');
+    assert.equal(element.greeting, 'Hola Polymer 1');
+    element.greeting = 'Vitest + Chromium';
+    Polymer.dom.flush();
+    assert.equal(element.$.message.textContent, 'Vitest + Chromium');
+  });
+  test('carga perezosa y comportamiento compartido', function (done) {
+    var element = fixture('app');
+    element.loadLazy(function () {
+      assert.equal(window.behaviorLoads, 1);
+      var lazy = document.createElement('lazy-view');
+      document.body.appendChild(lazy);
+      assert.equal(lazy.greeting, 'Hola Polymer 1');
+      lazy.remove(); done();
+    });
+  });
+});
+</script></body></html>

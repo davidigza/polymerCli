@@ -1,0 +1,17 @@
+[
+  {
+    "file": "vendor/polymer-cli-1.9.11.tgz",
+    "url": "https://registry.npmjs.org/polymer-cli/-/polymer-cli-1.9.11.tgz",
+    "sha256": "188fc1ff4c6420ca25f64195105ef0cc20dd8991c2d0740bcadd9ff6c024faf4"
+  },
+  {
+    "file": "vendor/polymer-1.11.3.tgz",
+    "url": "https://codeload.github.com/Polymer/polymer/tar.gz/refs/tags/v1.11.3",
+    "sha256": "cf0d486e17ed8be8bb4d468564568ba7f1a23f217ed9995df31ca0c7c2a83dc2"
+  },
+  {
+    "file": "vendor/webcomponents.js-0.7.24.tgz",
+    "url": "https://registry.npmjs.org/webcomponents.js/-/webcomponents.js-0.7.24.tgz",
+    "sha256": "5cef2964265915de2ee129915515ad5d284a6410c24e76ef8fca5f76e938509c"
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "date": "2026-10-30",
+  "platform": "macOS arm64",
+  "package": "polymer-cli-modern@0.2.0",
+  "testFiles": 4,
+  "tests": 23,
+  "runtimes": [
+    {
+      "node": "24.0.0",
+      "passed": 23,
+      "failed": 0
+    },
+    {
+      "node": "24.22.0",
+      "passed": 23,
+      "failed": 0
+    },
+    {
+      "node": "26.13.0",
+      "passed": 23,
+      "failed": 0
+    }
+  ],
+  "browser": "Chromium via Playwright 1.64.1",
+  "coverage": [
+    "Polymer 1.11.3 and Web Components 0.7.24",
+    "Vite serve and /components routes",
+    "Rolldown ESM and classic-script scope",
+    "Bundled and unbundled static builds",
+    "Bindings, events, CSS, images, lazy fragments and shared behaviors",
+    "Offline service worker",
+    "HTML WCT-style suites, WCT.loadSuites and failure propagation",
+    "Native Vitest Browser Mode",
+    "init application and element, Bower dry-run and configuration validation",
+    "Semantic metadata, original polymer-1 rules, warnings filtering and autofix"
+  ],
+  "manualIntegration": {
+    "root": "/private/tmp/polymer-modern-install-smoke",
+    "init": true,
+    "bowerInstall": true,
+    "build": true,
+    "htmlTests": 1
+  },
+  "limits": [
+    "CI matrix configured but not executed on remote Linux/Windows runners",
+    "Only Chromium executed locally",
+    "Full historical CLI option parity remains documented in docs/compatibility.md",
+    "Network npm audit rejected; offline audit without advisory data is inconclusive"
+  ]
+}

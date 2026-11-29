@@ -1,0 +1,23 @@
+{
+  "entrypoint": "index.html",
+  "shell": "src/legacy-app.html",
+  "fragments": [
+    "src/lazy-view.html"
+  ],
+  "sources": [
+    "src/**/*",
+    "assets/**/*"
+  ],
+  "builds": [
+    {
+      "name": "unbundled",
+      "preset": "es6-unbundled"
+    },
+    {
+      "name": "bundled",
+      "preset": "es6-bundled",
+      "addServiceWorker": true,
+      "addPushManifest": true
+    }
+  ]
+}
